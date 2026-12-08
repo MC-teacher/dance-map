@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>우리 반 율동 짜기</title>
+<meta name="description" content="노래에 맞춰 구간마다 자리(대형)와 동작을 정하고 애니메이션으로 확인하는 율동 짜기 실습 도구">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cheerful rehearsal tool for teenagers, plain words, big buttons
+   IDEA: a stage blocking chart from a school musical binder that students fill in themselves
+   PICTURE: stage seen from the audience; stick-figure dancers move to the song and can be dragged
+   COLOUR and TYPE: night-plum hall, warm wood stage, blue team A, coral team B, gold accents; Jua + Noto Sans KR
+   LAYOUT: stage, transport + timeline, then section editor beside class settings, then the whole plan as cards */
+:root{color-scheme:dark;--bg:#1c0f2e;--bg2:#2a1844;--bg3:#3a2558;--ink:#fbf3ff;--mute:#c9b5df;--A:#3fa9ff;--B:#ff5c6c;--gold:#ffd23f;--line:#47306a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Jua,"Noto Sans KR",sans-serif;font-weight:400;line-height:1.1;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
+.btn{min-height:44px;min-width:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg3);padding:0 14px}
+.btn.on,.btn.main{background:var(--gold);color:#2a1340;border-color:var(--gold)}
+.btn.warn{background:transparent;border-color:#ff8a95;color:#ffb3ba}
+input[type=text],input[type=number],select,textarea{font-size:16px;min-height:44px;border-radius:12px;background:var(--bg3);border:1px solid var(--line);padding:8px 10px;width:100%}
+textarea{min-height:90px;resize:vertical;line-height:1.5}
+label.f{display:block;color:var(--mute);font-size:14px;margin:12px 0 4px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.note{color:var(--mute);font-size:13px;margin:6px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 20px;padding:18px 0 10px}
+.top h1{font-size:clamp(26px,4vw,40px)}
+.top h1 b{color:var(--gold);font-weight:400}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--mute)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.stage{position:relative;border-radius:18px;overflow:hidden;background:linear-gradient(#120821,#2a1340 55%,#1c0f2e);aspect-ratio:1000/600;max-height:64vh;width:100%;touch-action:none}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.stage .hint{position:absolute;left:12px;top:10px;font-size:13px;color:var(--mute);background:#1c0f2ecc;padding:4px 10px;border-radius:999px}
+#dancers g{cursor:grab}
+.tw{animation:tw 2.4s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:.25}to{opacity:1}}
+</style>
+<div class="wrap">
+  <div class="top">
+    <h1>우리 반 <b>율동 짜기</b></h1>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--A)"></i><span id="lgA">A팀</span></span>
+      <span><i class="dot" style="background:var(--B)"></i><span id="lgB">B팀</span></span>
+      <span><svg width="14" height="14" viewBox="-10 -10 20 20"><path d="M0-9 2.6-3 9-2.8 4 1.3 5.6 8 0 4.3-5.6 8-4 1.3-9-2.8-2.6-3Z" fill="#ffd23f"/></svg>리드</span>
+      <span><i class="dot" style="box-shadow:0 0 0 3px #ffd23f inset"></i>바닥 링 = 노래하는 팀</span>
+    </div>
+  </div>
+  <div class="stage" id="stageBox">
+    <svg id="stage" viewBox="0 0 1000 600" role="img" aria-label="무대 위 학생들의 자리와 동작">
+      <g id="stars"></g>
+      <path d="M210 140 L790 140 L980 530 L20 530 Z" fill="#c98a4b"/>
+      <path d="M210 140 L790 140 L800 160 L200 160 Z" fill="#000" opacity=".18"/>
+      <g id="boards" stroke="#a86f3a" stroke-width="2" opacity=".55"></g>
+      <rect x="20" y="530" width="960" height="18" fill="#7a4a24"/>
+      <g id="foot"></g>
+      <text x="500" y="128" text-anchor="middle" fill="#c9b5df" font-size="18">무대 뒤</text>
+      <g id="dancers"></g>
+      <text x="500" y="590" text-anchor="middle" fill="#c9b5df" font-size="18">▲ 관객석 (보는 쪽)</text>
+    </svg>
+    <div class="hint" id="hint">멈춘 상태에서 학생을 끌어서 자리를 옮길 수 있어요</div>
+  </div>
+</div>
+
+<style>
+.tp{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;align-items:center;padding:14px 0 4px}
+.play{font:22px Jua,sans-serif;padding:0 22px}
+.time{font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap;font-size:14px}
+.tl{position:relative;height:54px;border-radius:12px;overflow:hidden;background:var(--bg3);cursor:pointer;user-select:none}
+.tl .sg{position:absolute;top:0;bottom:0;border-right:2px solid var(--bg);display:flex;align-items:center;padding:0 6px;font-size:13px;white-space:nowrap;overflow:hidden;color:#fbf3ff}
+.tl .sg.on{box-shadow:inset 0 0 0 3px var(--gold)}
+.tl .ph{position:absolute;top:0;bottom:0;width:3px;background:var(--gold);pointer-events:none}
+.counts{display:flex;gap:6px;grid-column:1/-1}
+.counts i{flex:1;height:36px;border-radius:10px;background:var(--bg3);display:grid;place-items:center;font:19px Jua,sans-serif;font-style:normal;color:var(--mute)}
+.counts i.on{background:var(--gold);color:#2a1340}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;grid-column:1/-1}
+.tools select{width:auto}
+</style>
+<div class="wrap">
+  <div class="tp">
+    <button class="btn main play" id="play">▶ 재생</button>
+    <div>
+      <div class="tl" id="tl" aria-label="구간 타임라인 (누르면 그 위치로 이동)"></div>
+      <div class="time" id="time">0:00 / 0:00</div>
+    </div>
+    <div class="counts" id="counts"></div>
+    <div class="tools">
+      <select id="speed" aria-label="속도"><option value="1">보통 속도</option><option value="0.75">조금 느리게</option><option value="0.5">아주 느리게</option></select>
+      <button class="btn" id="loop" aria-pressed="false">이 구간 반복</button>
+      <button class="btn" id="back">◀ 5초</button>
+      <button class="btn" id="fwd">5초 ▶</button>
+    </div>
+  </div>
+</div>
+
+<style>
+.ed{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;padding:12px 0}
+@media(max-width:820px){.ed{grid-template-columns:minmax(0,1fr)}}
+.ed h2{font-size:26px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+@media(max-width:480px){.two{grid-template-columns:minmax(0,1fr)}}
+.inl{display:flex;gap:8px;align-items:center}
+.inl input{flex:1}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.secnav{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.secnav h2{flex:1}
+.msg{min-height:1.4em;color:var(--gold);font-size:14px;margin-top:8px}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--mute);min-height:32px}
+</style>
+<div class="wrap">
+  <div class="ed">
+    <section class="card" aria-labelledby="edT">
+      <div class="secnav">
+        <button class="btn" id="prevS" aria-label="이전 구간">◀</button>
+        <h2 id="edT">구간 편집</h2>
+        <button class="btn" id="nextS" aria-label="다음 구간">▶</button>
+      </div>
+      <label class="f" for="sN">구간 이름</label>
+      <input type="text" id="sN" maxlength="30">
+      <label class="f" for="sT">시작 시간 (초) · 끝은 다음 구간 시작까지</label>
+      <div class="inl"><input type="number" id="sT" step="0.1" min="0"><button class="btn" id="sNow">지금 위치로</button></div>
+      <div class="two">
+        <div><label class="f" for="sF">대형 (자리 모양)</label><select id="sF"></select></div>
+        <div><label class="f" for="sSing">노래하는 팀</label><select id="sSing"><option value="">없음</option><option value="A">A팀</option><option value="B">B팀</option><option value="AB">다 같이</option></select></div>
+        <div><label class="f" for="sMA">A팀 동작</label><select id="sMA"></select></div>
+        <div><label class="f" for="sMB">B팀 동작</label><select id="sMB"></select></div>
+      </div>
+      <label class="f" for="sSt">설명 (한 줄에 하나씩)</label>
+      <textarea id="sSt" placeholder="예: 1~4박은 손 반짝반짝, 5~8박은 박수 네 번"></textarea>
+      <label class="f" for="sCue">가사 신호 (이 가사가 나오면 시작)</label>
+      <input type="text" id="sCue" maxlength="120">
+      <div class="bar">
+        <button class="btn" id="split">여기서 구간 나누기</button>
+        <button class="btn" id="resetPos">자리 초기화</button>
+        <button class="btn warn" id="delS">구간 지우기</button>
+      </div>
+      <div class="msg" id="msg" role="status"></div>
+    </section>
+    <section class="card" aria-labelledby="clsT">
+      <h2 id="clsT">우리 반 설정</h2>
+      <label class="f">인원 (A팀·B팀 반씩 나눠요)</label>
+      <div class="inl"><button class="btn" id="minus" aria-label="한 명 줄이기">−</button><input type="number" id="nIn" min="4" max="30" style="text-align:center"><button class="btn" id="plus" aria-label="한 명 늘리기">+</button></div>
+      <div class="two">
+        <div><label class="f" for="tA">A팀 이름</label><input type="text" id="tA" maxlength="12"></div>
+        <div><label class="f" for="tB">B팀 이름</label><input type="text" id="tB" maxlength="12"></div>
+      </div>
+      <label class="f" for="names">학생 이름 (번호 순서대로 한 줄에 한 명)</label>
+      <textarea id="names" placeholder="1번 이름&#10;2번 이름&#10;…"></textarea>
+      <p class="note" id="leadNote"></p>
+      <label class="f">저장과 제출</label>
+      <div class="bar" style="margin-top:0">
+        <button class="btn main" id="share">제출용 링크 복사</button>
+        <button class="btn" id="print">안무표 인쇄</button>
+      </div>
+      <details>
+        <summary>받은 링크 불러오기 · 처음부터 다시</summary>
+        <label class="f" for="imp">친구나 선생님에게 받은 링크를 붙여 넣으세요</label>
+        <textarea id="imp"></textarea>
+        <div class="bar"><button class="btn" id="impGo">불러오기</button><button class="btn" id="example">선생님 예시</button><button class="btn warn" id="blank">빈 안무로 시작</button></div>
+      </details>
+      <details>
+        <summary>다른 노래로 바꾸기</summary>
+        <label class="f" for="file">음악 파일 (mp3 등)</label>
+        <input type="file" id="file" accept="audio/*">
+        <div class="two">
+          <div><label class="f" for="bpm">빠르기 (BPM)</label><input type="number" id="bpm" step="0.1" min="40" max="240"></div>
+          <div><label class="f" for="phase">첫 박 위치 (초)</label><input type="number" id="phase" step="0.01" min="0"></div>
+        </div>
+        <p class="note">음악 파일은 링크에 담기지 않아요. 받은 사람도 같은 파일을 넣어야 해요.</p>
+      </details>
+      <div class="msg" id="msg2" role="status"></div>
+    </section>
+  </div>
+</div>
+
+<style>
+.list{padding:18px 0 48px}
+.list h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.sc{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px;text-align:left}
+.sc.on{box-shadow:0 0 0 3px var(--gold) inset}
+.sc h3{font-size:22px}
+.sc .t,.sc .mv{color:var(--mute);font-size:13px}
+.sc svg{width:100%;height:auto;border-radius:10px;background:#120821}
+.sc ul{margin:0;padding-left:1.1em;font-size:15px}
+.sc .who{font-size:14px;color:var(--gold)}
+@media print{
+ body{background:#fff;color:#000}
+ .top .legend,.stage,.tp,.ed{display:none}
+ .wrap{max-width:none}
+ .sc{break-inside:avoid;border-color:#999;background:#fff}
+ .sc .t,.sc .mv,.sc .who{color:#333}
+ .top h1 b{color:#000}
+}
+</style>
+<div class="wrap list">
+  <h2 id="planT">우리 반 안무표</h2>
+  <div class="grid" id="grid"></div>
+</div>
+
+<audio id="au" src="song.mp3" preload="auto"></audio>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')};
+const FORMS=[['cluster','가운데 모이기'],['rowsA','두 줄 (A팀 앞)'],['rowsB','두 줄 (B팀 앞)'],['line','한 줄 (번갈아)'],['facing','양쪽으로 마주 보기'],['circle','큰 원'],['stagger','지그재그 두 줄'],['v','V자'],['tree','트리 모양'],['tada','엔딩 (리드 앞으로)']];
+const MOVES=[['stand','가만히 서기'],['snap','손가락 스냅'],['rise','앉아서 스냅 → 일어나기'],['step','옆으로 스텝 터치'],['sway','몸 살랑살랑'],['jazzclap','반짝 4박 + 박수 4박'],['clap','박자마다 박수'],['jazz','손 반짝반짝'],['call1','주고받기: 먼저 (가리키기)'],['call2','주고받기: 나중 (손 흔들기)'],['wave','두 팔 올려 천천히 흔들기'],['bounce','무릎 튕기며 점점 낮게'],['jump','박자마다 점프'],['spin','제자리 돌기 (4박에 한 바퀴)'],['finale','반짝+박수+점프, 끝 8박 돌기'],['tada','짜잔 V포즈']];
+const ML=Object.fromEntries(MOVES),FL=Object.fromEntries(FORMS);
+const EXAMPLE={v:1,n:12,tA:'A팀',tB:'B팀',names:'',bpm:130.7,ph:3.17,secs:[
+ {n:'인트로',t0:0,f:'cluster',mA:'rise',mB:'rise',sing:'',st:'모두 가운데 뒤쪽에 모여 쪼그려 앉아요.\n"딱! 딱!" 손가락 스냅을 2박마다 해요.\n후반에 천천히 일어나며 두 손을 위로.',cue:'(Snap! Snap!) Are you ready?'},
+ {n:'1절 · 남자',t0:6.84,f:'rowsA',mA:'step',mB:'sway',sing:'A',st:'A팀 앞줄, A리드는 맨 앞 가운데.\nA팀은 옆으로 스텝 터치, 팔은 걸음 따라 흔들기.\nB팀은 뒷줄에서 살랑살랑.',cue:'Hallways shining, snow outside'},
+ {n:'2절 · 여자',t0:21.53,f:'rowsB',mA:'sway',mB:'step',sing:'B',st:'앞뒤 줄을 바꿔요. B팀 앞줄, B리드 맨 앞.\n동작은 1절과 같아요.',cue:'Grab your friends and find your spot'},
+ {n:'후렴',t0:32.54,f:'line',mA:'jazzclap',mB:'jazzclap',sing:'AB',st:'모두 한 줄 (A·B 번갈아).\n1~4박 손 반짝반짝, 5~8박 박수 네 번.',cue:'Jingle, jingle, all together now!'},
+ {n:'주고받기',t0:47.22,f:'facing',mA:'call1',mB:'call2',sing:'AB',st:'A팀 왼쪽, B팀 오른쪽으로 갈라져 마주 보기.\n한 마디씩 번갈아: A팀 가리키기 → B팀 손 흔들기.\n차례가 아니면 팔짱 끼고 멈춤.',cue:'Can you hear the bells?'},
+ {n:'브리지',t0:58.24,f:'circle',mA:'wave',mB:'wave',sing:'AB',st:'큰 원을 만들어요.\n두 팔 올려 별빛처럼 천천히 흔들기.',cue:'When the snow falls on the stage'},
+ {n:'빌드업',t0:65.58,f:'stagger',mA:'bounce',mB:'bounce',sing:'AB',st:'지그재그 두 줄.\n무릎 콩콩 튕기며 점점 낮게, 끝에 쪼그려 앉기.',cue:'Everybody now! One, two, three!'},
+ {n:'마지막 후렴',t0:76.6,f:'tree',mA:'finale',mB:'finale',sing:'AB',st:'점프하며 일어나 트리 모양! 꼭대기 별은 A리드.\n후렴 동작을 더 크게, 마지막 8박은 한 바퀴.',cue:'Jingle, jingle, all together now!'},
+ {n:'엔딩',t0:102.3,f:'tada',mA:'tada',mB:'tada',sing:'AB',st:'리드 둘이 맨 앞으로.\n모두 두 팔 V자로 "짜잔!"',cue:'Merry Christmas! (Ta-da!)'}]};
+const BLANK=()=>({v:1,n:12,tA:'A팀',tB:'B팀',names:'',bpm:130.7,ph:3.17,secs:[{n:'구간 1',t0:0,f:'line',mA:'stand',mB:'stand',sing:'',st:'',cue:''}]});
+const clone=o=>JSON.parse(JSON.stringify(o));
+let D=null,songName='Stars on Christmas Night';
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
+function valid(o){if(!o||!Array.isArray(o.secs)||!o.secs.length)return null;
+ const r={v:1,n:Math.max(4,Math.min(30,+o.n||12)),tA:String(o.tA||'A팀').slice(0,12),tB:String(o.tB||'B팀').slice(0,12),names:String(o.names||'').slice(0,2000),
+  bpm:+o.bpm>=40&&+o.bpm<=240?+o.bpm:130.7,ph:+o.ph>=0?+o.ph:3.17,secs:[]};
+ for(const s of o.secs.slice(0,40)){r.secs.push({n:String(s.n||'구간').slice(0,30),t0:Math.max(0,+s.t0||0),f:FL[s.f]?s.f:'line',mA:ML[s.mA]?s.mA:'stand',mB:ML[s.mB]?s.mB:'stand',
+  sing:['','A','B','AB'].includes(s.sing)?s.sing:'',st:String(s.st||'').slice(0,600),cue:String(s.cue||'').slice(0,120),
+  pos:Array.isArray(s.pos)?s.pos.slice(0,30).map(p=>Array.isArray(p)?[Math.min(1,Math.max(0,+p[0]||0)),Math.min(1,Math.max(0,+p[1]||0))]:null):undefined})}
+ r.secs.sort((a,b)=>a.t0-b.t0);r.secs[0].t0=0;return r}
+function save(){try{localStorage.setItem('dance-map-v1',JSON.stringify(D))}catch(e){}}
+function load(){let m='';const h=location.hash.match(/^#d=(.+)$/);
+ if(h){try{D=valid(dec(h[1]));if(D)m='링크로 받은 안무를 불러왔어요.'}catch(e){}history.replaceState(null,'',location.pathname)}
+ if(!D){try{D=valid(JSON.parse(localStorage.getItem('dance-map-v1')))}catch(e){}}
+ if(!D)D=clone(EXAMPLE);return m}
+const BEAT=()=>60/D.bpm;
+const DUR=()=>isFinite(au.duration)&&au.duration>0?au.duration:104.86;
+const S=k=>D.secs[k],tEnd=k=>k+1<D.secs.length?D.secs[k+1].t0:DUR();
+const nA=()=>Math.ceil(D.n/2),isA=i=>i<nA(),lead=i=>i===0||i===nA();
+const lerp=(a,b,k)=>a+(b-a)*k,spread=(k,c,x0,x1)=>c<2?(x0+x1)/2:x0+(x1-x0)*k/(c-1);
+function rowsOf(ids,z0,dz,x0,x1,max,stag){const out={},rows=Math.ceil(ids.length/max)||1,per=Math.ceil(ids.length/rows);
+ ids.forEach((id,j)=>{const r=Math.floor(j/per),k=j%per,c=Math.min(per,ids.length-r*per);let x=spread(k,c,x0,x1);if(stag&&r%2)x+=(x1-x0)/(2*Math.max(c,2));out[id]=[x,z0+r*dz]});return out}
+function form(f,i){const N=D.n,a=nA(),A=[...Array(a).keys()],B=[...Array(N-a).keys()].map(k=>k+a),mix=[];
+ for(let k=0;k<Math.max(A.length,B.length);k++){if(A[k]!=null)mix.push(A[k]);if(B[k]!=null)mix.push(B[k])}
+ if(f==='cluster'){const ang=i*2.4,r=0.025+0.03*Math.sqrt(i);return[0.5+Math.cos(ang)*r*1.6,0.72+Math.sin(ang)*r]}
+ if(f==='rowsA'||f==='rowsB'){const F=f==='rowsA'?A:B,K=f==='rowsA'?B:A;if(i===F[0])return[0.5,0];
+  return rowsOf(F.slice(1),0.3,0.14,0.14,0.86,8,true)[i]||rowsOf(K,0.66,0.14,0.16,0.84,8,true)[i]}
+ if(f==='line')return rowsOf(mix,0.32,0.22,0.07,0.93,12,true)[i];
+ if(f==='facing'){const mine=isA(i)?A:B,k=mine.indexOf(i),c=mine.length,col=c>6?2:1,per=Math.ceil(c/col),cc=Math.floor(k/per),r=k%per,
+  z=spread(r,Math.min(per,c-cc*per),0.12,0.82),x=0.1+z*0.14+cc*0.09;return isA(i)?[x,z]:[1-x,z]}
+ if(f==='circle'){const ang=mix.indexOf(i)/N*Math.PI*2+Math.PI/2;return[0.5+Math.cos(ang)*0.3,0.42+Math.sin(ang)*0.3]}
+ if(f==='stagger')return rowsOf([...Array(N).keys()],0.24,0.3,0.1,0.9,Math.ceil(N/2),true)[i];
+ if(f==='v'){const k=mix.indexOf(i);if(k===0)return[0.5,0.05];const side=k%2?-1:1,d=Math.ceil(k/2),m=Math.ceil((N-1)/2);return[0.5+side*0.42*d/m,0.05+0.7*d/m]}
+ if(f==='tada'){if(i===0)return[0.43,0.02];if(i===a)return[0.57,0.02];const rest=mix.filter(k=>k!==0&&k!==a),k=rest.indexOf(i),c=rest.length,ang=Math.PI*(0.08+0.84*k/Math.max(1,c-1));
+  return[0.5-Math.cos(ang)*0.42,0.2+Math.sin(ang)*0.45]}
+ if(f==='tree'){const ord=[0,...mix.filter(k=>k!==0)];let rows=[],s=0,w=1;while(s<N){rows.push(Math.min(w,N-s));s+=w;w++}
+  const R=rows.length,k=ord.indexOf(i);let acc=0,r=0;while(k>=acc+rows[r]){acc+=rows[r];r++}
+  const z=R<2?0.5:0.78-0.72*r/(R-1),half=0.1*(rows[r]-1)*(R>5?0.7:1);return[spread(k-acc,rows[r],0.5-half,0.5+half),z]}
+ return[0.5,0.5]}
+const posOf=(s,i)=>(s.pos&&s.pos[i])||form(s.f,i);
+function secIdx(t){for(let k=D.secs.length-1;k>=0;k--)if(t>=D.secs[k].t0)return k;return 0}
+function mv(code,lb,i,k,t,x){const o={la:20,ra:20,dx:0,dy:0,lean:0,cr:0,sp:1,flip:1},s4=Math.sin(2*Math.PI*lb/4),tot=(tEnd(k)-S(k).t0)/BEAT(),bounce=-3*Math.abs(Math.sin(Math.PI*lb));
+ switch(code){
+ case'snap':o.la=o.ra=(((lb%2)+2)%2<0.35)?95:55;break;
+ case'rise':if(lb<tot*0.55){o.cr=1;o.sp=1.6;o.la=o.ra=(((lb%2)+2)%2<0.35)?95:55}else{const r=Math.min(1,(lb-tot*0.55)/3);o.cr=1-r;o.la=o.ra=30+120*r}break;
+ case'step':o.dx=16*s4;o.la=35+40*Math.max(0,s4);o.ra=35+40*Math.max(0,-s4);o.dy=bounce;break;
+ case'sway':o.lean=7*s4;o.la=o.ra=18;break;
+ case'jazzclap':case'finale':{const c=((lb%8)+8)%8;if(c<4){o.la=o.ra=150+12*Math.sin(lb*Math.PI*4);o.dy=bounce}else o.la=o.ra=(((lb%1)+1)%1<0.28)?205:120;
+  if(code==='finale'){const f=((lb%1)+1)%1;o.dy-=f<0.35?10*Math.sin(Math.PI*f/0.35):0;const left=(tEnd(k)-t)/BEAT();if(left<8)o.flip=Math.cos(2*Math.PI*(8-left)/8)}break}
+ case'clap':o.la=o.ra=(((lb%1)+1)%1<0.28)?205:120;o.dy=bounce;break;
+ case'jazz':o.la=o.ra=150+12*Math.sin(lb*Math.PI*4);o.dy=bounce;break;
+ case'call1':case'call2':{const my=(Math.floor(lb/4)%2===0)===(code==='call1');if(my){if(code==='call1'){const r=x<0.5;o.ra=r?125:35;o.la=r?35:125;o.lean=r?5:-5}else o.la=o.ra=150+25*Math.sin(2*Math.PI*lb)}else o.la=o.ra=-28;break}
+ case'wave':{const w=Math.sin(2*Math.PI*lb/8);o.la=165+18*w;o.ra=165-18*w;o.lean=8*w;break}
+ case'bounce':{const r=Math.min(1,Math.max(0,lb/Math.max(1,tot-2)));o.cr=0.1+0.9*r;o.sp=1+0.6*r;o.dy=-5*Math.abs(Math.sin(Math.PI*lb))*(1-r);o.la=o.ra=22;break}
+ case'jump':{const f=((lb%1)+1)%1;o.dy=f<0.4?-14*Math.sin(Math.PI*f/0.4):0;o.cr=f>0.75?0.3:0;o.la=o.ra=f<0.4?150:40;break}
+ case'spin':o.flip=Math.cos(2*Math.PI*lb/4);o.la=o.ra=70;break;
+ case'tada':o.la=o.ra=140;o.sp=1.7;o.lean=i%2?4:-4;break}
+ return o}
+function map(x,z){return[500+(x-0.5)*2*(480-z*190),530-z*380,1.55-z*0.6]}
+const NS='http://www.w3.org/2000/svg',mk=(tag,at)=>{const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);return e};
+{const g=$('stars');for(let k=0;k<46;k++){const c=mk('circle',{cx:(k*137.5)%1000,cy:8+((k*61)%120),r:k%5?1.3:2.4,fill:'#fff'});if(k%3===0){c.setAttribute('class','tw');c.style.animationDelay=(k%7)*0.3+'s'}g.appendChild(c)}
+ const b=$('boards');for(let k=1;k<12;k++)b.appendChild(mk('line',{x1:210+580*k/12,y1:140,x2:20+960*k/12,y2:530}));
+ const f=$('foot');for(let k=0;k<9;k++)f.appendChild(mk('circle',{cx:70+k*107.5,cy:539,r:4,fill:'#ffd23f'}))}
+let figs=[];const names=()=>D.names.split('\n').map(s=>s.trim());
+function build(){const g=$('dancers');g.innerHTML='';figs=[];const nm=names();
+ for(let i=0;i<D.n;i++){const col=isA(i)?'#3fa9ff':'#ff5c6c',p={stroke:col,'stroke-width':6,'stroke-linecap':'round'},el=mk('g',{'data-i':i});
+  const P={ring:mk('ellipse',{fill:'#000','fill-opacity':.25,stroke:'#ffd23f','stroke-width':0}),l1:mk('line',p),l2:mk('line',p),tor:mk('line',p),a1:mk('line',p),a2:mk('line',p),
+   head:mk('circle',{fill:col}),num:mk('text',{'text-anchor':'middle',fill:'#fbf3ff','font-family':'Jua,sans-serif'}),
+   star:mk('path',{d:'M0-9 2.6-3 9-2.8 4 1.3 5.6 8 0 4.3-5.6 8-4 1.3-9-2.8-2.6-3Z',fill:'#ffd23f',visibility:lead(i)?'visible':'hidden'})};
+  P.num.textContent=nm[i]?`${i+1} ${nm[i]}`:i+1;
+  for(const k of['ring','l1','l2','tor','a1','a2','head','num','star'])el.appendChild(P[k]);g.appendChild(el);figs.push({el,...P,z:0})}}
+const setL=(e,a,b,c,d)=>{e.setAttribute('x1',a);e.setAttribute('y1',b);e.setAttribute('x2',c);e.setAttribute('y2',d)};
+let cur=-1;
+function render(t){const k=secIdx(t),s=S(k),p=k?S(k-1):null,lb=(t-s.t0)/BEAT(),play=playing(),ease=x=>x<0?0:x>1?1:x*x*(3-2*x),e=p&&play&&!drag?ease(lb/2.5):1;
+ for(let i=0;i<D.n;i++){const F=figs[i],b=posOf(s,i),a=p?posOf(p,i):b,x=lerp(a[0],b[0],e),z=lerp(a[1],b[1],e),[sx,sy,sc]=map(x,z),
+  o=mv(isA(i)?s.mA:s.mB,lb,i,k,t,x),u=v=>v*sc,fl=o.flip,fx=sx+o.dx*sc,fy=sy+o.dy*sc,hipY=fy+u(-34+15*o.cr),L=o.lean*Math.PI/180,
+  nx=fx+u(26)*Math.sin(L),ny=hipY-u(26)*Math.cos(L),hx=fx+u(37)*Math.sin(L),hy=hipY-u(37)*Math.cos(L);F.z=z;
+  F.ring.setAttribute('cx',sx);F.ring.setAttribute('cy',sy+2);F.ring.setAttribute('rx',u(20));F.ring.setAttribute('ry',u(6));
+  F.ring.setAttribute('stroke-width',(s.sing==='AB'||(s.sing==='A'&&isA(i))||(s.sing==='B'&&!isA(i)))?3:0);
+  setL(F.l1,fx,hipY,fx-u(7*o.sp)*fl,fy);setL(F.l2,fx,hipY,fx+u(7*o.sp)*fl,fy);setL(F.tor,fx,hipY,nx,ny);
+  const arm=(sd,th)=>{const r=(th+(sd<0?-o.lean:o.lean))*Math.PI/180;return[nx+sd*u(22)*Math.sin(r)*fl,ny+u(22)*Math.cos(r)]},A1=arm(-1,o.la),A2=arm(1,o.ra);
+  setL(F.a1,nx,ny,A1[0],A1[1]);setL(F.a2,nx,ny,A2[0],A2[1]);
+  F.head.setAttribute('cx',hx);F.head.setAttribute('cy',hy);F.head.setAttribute('r',u(9));
+  F.num.setAttribute('x',sx);F.num.setAttribute('y',sy+u(22));F.num.setAttribute('font-size',u(13));
+  F.star.setAttribute('transform',`translate(${hx} ${hy-u(17)}) scale(${sc})`)}
+ [...figs].sort((a,b)=>b.z-a.z).forEach(F=>$('dancers').appendChild(F.el));
+ if(k!==cur){cur=k;fillEditor();markCur()}
+ const bi=Math.floor((t-D.ph)/BEAT()),c=((bi%8)+8)%8;counts.forEach((el,j)=>el.classList.toggle('on',j===c));
+ $('time').textContent=`${fmt(t)} / ${fmt(DUR())} · ${songName}`;$('ph').style.left=(t/DUR()*100)+'%';
+ $('hint').style.display=play?'none':''}
+const counts=[];for(let j=1;j<=8;j++){const i=document.createElement('i');i.textContent=j;$('counts').appendChild(i);counts.push(i)}
+function drawTL(){const d=DUR();$('tl').innerHTML=D.secs.map((s,k)=>{const w=(tEnd(k)-s.t0)/d*100,hue=[260,205,350,45,170,300,20,130,230][k%9];
+ return`<div class="sg" data-k="${k}" style="left:${s.t0/d*100}%;width:${w}%;background:hsl(${hue} 45% 36%)" title="${esc(s.n)}">${esc(s.n)}</div>`}).join('')+'<div class="ph" id="ph"></div>'}
+function markCur(){document.querySelectorAll('.tl .sg').forEach(b=>b.classList.toggle('on',+b.dataset.k===cur));document.querySelectorAll('.sc').forEach(b=>b.classList.toggle('on',+b.dataset.k===cur))}
+function cards(){const nm=names();$('planT').textContent=`우리 반 안무표 · ${songName}`;
+ $('grid').innerHTML=D.secs.map((s,k)=>{let dots='';for(let i=0;i<D.n;i++){const[x,y,sc]=map(...posOf(s,i));
+  dots+=`<circle cx="${x}" cy="${y-14*sc}" r="${15*sc}" fill="${isA(i)?'#3fa9ff':'#ff5c6c'}"/>`+(lead(i)?`<circle cx="${x}" cy="${y-14*sc}" r="${6*sc}" fill="#ffd23f"/>`:'')+`<text x="${x}" y="${y+16*sc}" font-size="${20*sc}" fill="#fbf3ff" text-anchor="middle">${i+1}</text>`}
+  const who={A:D.tA+' 노래',B:D.tB+' 노래',AB:'다 같이 노래','':'노래 없음'}[s.sing];
+  const lines=s.st.split('\n').filter(x=>x.trim());
+  return`<button class="sc" data-k="${k}"><h3>${esc(s.n)}</h3><div class="t">${fmt(s.t0)}–${fmt(tEnd(k))} · ${esc(s.pos?'직접 옮긴 자리':FL[s.f])}</div>
+  <svg viewBox="0 100 1000 460"><path d="M210 140 L790 140 L980 530 L20 530 Z" fill="#c98a4b"/>${dots}</svg>
+  <div class="who">${esc(who)}${s.cue?' · "'+esc(s.cue)+'"':''}</div><div class="mv">${esc(D.tA)}: ${esc(ML[s.mA])} / ${esc(D.tB)}: ${esc(ML[s.mB])}</div>
+  ${lines.length?`<ul>${lines.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}</button>`}).join('')+
+  (nm.some(x=>x)?`<div class="sc"><h3>번호와 이름</h3><ul>${[...Array(D.n).keys()].map(i=>`<li>${i+1}번 ${esc(nm[i]||'')} (${esc(isA(i)?D.tA:D.tB)}${lead(i)?', 리드':''})</li>`).join('')}</ul></div>`:'');markCur()}
+const opt=(arr)=>arr.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('');
+$('sF').innerHTML=opt(FORMS)+'<option value="_" disabled>직접 옮긴 자리</option>';$('sMA').innerHTML=$('sMB').innerHTML=opt(MOVES);
+function fillEditor(){const s=S(cur);$('edT').textContent=`구간 ${cur+1} / ${D.secs.length}`;$('sN').value=s.n;$('sT').value=s.t0.toFixed(2);$('sT').disabled=cur===0;
+ $('sF').value=s.pos?'_':s.f;$('sMA').value=s.mA;$('sMB').value=s.mB;$('sSing').value=s.sing;$('sSt').value=s.st;$('sCue').value=s.cue;
+ $('sMA').previousElementSibling.textContent=D.tA+' 동작';$('sMB').previousElementSibling.textContent=D.tB+' 동작';$('delS').disabled=D.secs.length<2;$('msg').textContent=''}
+function fillClass(){$('nIn').value=D.n;$('tA').value=D.tA;$('tB').value=D.tB;$('names').value=D.names;$('bpm').value=D.bpm;$('phase').value=D.ph;
+ $('lgA').textContent=D.tA;$('lgB').textContent=D.tB;$('leadNote').textContent=`1번은 ${D.tA} 리드, ${nA()+1}번은 ${D.tB} 리드예요. 1~${nA()}번이 ${D.tA}, ${nA()+1}~${D.n}번이 ${D.tB}.`}
+function changed(full){save();if(full){build();drawTL()}cards();render(now())}
+const ed=(id,key,fn)=>$(id).addEventListener('input',e=>{S(cur)[key]=fn?fn(e.target.value):e.target.value;changed(key==='t0'||key==='n')});
+ed('sN','n');ed('sSt','st');ed('sCue','cue');ed('sMA','mA');ed('sMB','mB');ed('sSing','sing');
+$('sF').addEventListener('input',e=>{const s=S(cur);s.f=e.target.value;delete s.pos;changed()});
+function setStart(v){if(cur===0)return;const lo=S(cur-1).t0+0.5,hi=cur+1<D.secs.length?S(cur+1).t0-0.5:DUR()-0.5;
+ const t=Math.round(Math.min(hi,Math.max(lo,v))*100)/100;S(cur).t0=t;$('sT').value=t.toFixed(2);save();drawTL();cards();
+ if(t!==v)$('msg').textContent='앞뒤 구간과 겹치지 않게 시간을 맞췄어요.'}
+$('sT').addEventListener('change',e=>setStart(+e.target.value));
+$('sNow').addEventListener('click',()=>{const k=cur;setStart(now());seek(S(k).t0+0.01)});
+$('split').addEventListener('click',()=>{const t=now(),k=secIdx(t),s=S(k);if(t-s.t0<0.5||tEnd(k)-t<0.5){$('msg').textContent='구간 끝에 너무 가까워요. 조금 옮겨서 다시 눌러 주세요.';return}
+ const n=clone(s);n.t0=Math.round(t*100)/100;n.n=s.n+' (2)';D.secs.splice(k+1,0,n);cur=-1;changed(true);seek(n.t0+0.01);$('msg').textContent='지금 위치에서 구간을 둘로 나눴어요.'});
+$('delS').addEventListener('click',()=>{if(D.secs.length<2)return;const k=cur;D.secs.splice(k,1);D.secs[0].t0=0;cur=-1;changed(true);seek(S(Math.max(0,k-1)).t0+0.01);$('msg').textContent='구간을 지웠어요. 앞 구간이 그 시간까지 이어져요.'});
+$('resetPos').addEventListener('click',()=>{delete S(cur).pos;fillEditor();changed();$('msg').textContent='대형에 맞는 원래 자리로 돌렸어요.'});
+$('prevS').addEventListener('click',()=>seek(S(Math.max(0,cur-1)).t0+0.01));
+$('nextS').addEventListener('click',()=>seek(S(Math.min(D.secs.length-1,cur+1)).t0+0.01));
+const setN=v=>{D.n=Math.max(4,Math.min(30,Math.round(v)||12));for(const s of D.secs)if(s.pos){s.pos=s.pos.slice(0,D.n)}fillClass();changed(true)};
+$('minus').addEventListener('click',()=>setN(D.n-1));$('plus').addEventListener('click',()=>setN(D.n+1));$('nIn').addEventListener('change',e=>setN(+e.target.value));
+$('tA').addEventListener('input',e=>{D.tA=e.target.value||'A팀';fillClass();fillEditor();changed()});
+$('tB').addEventListener('input',e=>{D.tB=e.target.value||'B팀';fillClass();fillEditor();changed()});
+$('names').addEventListener('input',e=>{D.names=e.target.value;changed(true)});
+$('bpm').addEventListener('change',e=>{const v=+e.target.value;if(v>=40&&v<=240){D.bpm=v;changed()}});
+$('phase').addEventListener('change',e=>{const v=+e.target.value;if(v>=0){D.ph=v;changed()}});
+const link=()=>location.origin+location.pathname+'#d='+enc(D);
+$('share').addEventListener('click',()=>{const u=link();const done=()=>{$('msg2').textContent='링크를 복사했어요. 매니지백이나 메신저에 붙여 넣어 제출하세요.'};
+ (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(done).catch(()=>{$('imp').value=u;$('imp').closest('details').open=true;$('imp').select();$('msg2').textContent='자동 복사가 막혔어요. 아래 칸의 링크를 길게 눌러 복사하세요.'})});
+$('print').addEventListener('click',()=>window.print());
+function replace(o,m){D=o;cur=-1;fillClass();changed(true);seek(0);$('msg2').textContent=m}
+$('impGo').addEventListener('click',()=>{const v=$('imp').value.trim(),m=v.match(/#d=([A-Za-z0-9_\-]+)/);try{const o=valid(dec(m?m[1]:v));if(!o)throw 0;replace(o,'불러왔어요.')}catch(e){$('msg2').textContent='링크를 읽지 못했어요. 링크 전체를 붙여 넣었는지 확인해 주세요.'}});
+let armed='';
+const confirm2=(id,fn,txt)=>$(id).addEventListener('click',e=>{if(armed!==id){armed=id;$('msg2').textContent=txt;setTimeout(()=>{if(armed===id)armed=''},4000);return}armed='';fn()});
+confirm2('example',()=>replace(clone(EXAMPLE),'선생님 예시를 불러왔어요.'),'지금 안무가 예시로 바뀌어요. 한 번 더 누르면 바꿔요.');
+confirm2('blank',()=>replace(BLANK(),'빈 안무로 시작해요. 구간 나누기로 구간을 만들어 보세요.'),'지금 안무가 지워져요. 한 번 더 누르면 지워요.');
+const au=$('au');let audioOK=true,clock=null,t0c=0,tc=0,loop=false,drag=null;
+au.addEventListener('error',()=>{audioOK=false});
+au.addEventListener('loadedmetadata',()=>{drawTL();cards()});
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;au.src=URL.createObjectURL(f);audioOK=true;songName=f.name.replace(/\.[^.]+$/,'');tc=0;
+ $('msg2').textContent='노래를 바꿨어요. 빠르기(BPM)를 노래에 맞게 고쳐 주세요.';setPlay();cards()});
+const playing=()=>audioOK?!au.paused:!!clock;
+const now=()=>audioOK?(au.paused?tc:(tc=au.currentTime)):(clock?tc+(performance.now()-t0c)/1000*(+$('speed').value):tc);
+function seek(t){t=Math.max(0,Math.min(DUR()-0.05,t));tc=t;t0c=performance.now();if(audioOK){try{au.currentTime=t}catch(e){}}render(t)}
+function setPlay(){$('play').textContent=playing()?'❚❚ 멈춤':'▶ 재생'}
+$('play').addEventListener('click',()=>{if(audioOK){if(au.paused){au.playbackRate=+$('speed').value;try{au.currentTime=tc}catch(e){}au.play().catch(()=>{audioOK=false;clock=1;t0c=performance.now();setPlay()})}else{tc=au.currentTime;au.pause()}}
+ else{if(clock){tc=now();clock=null}else{clock=1;t0c=performance.now()}}setPlay()});
+au.addEventListener('play',setPlay);au.addEventListener('pause',setPlay);au.addEventListener('ended',()=>{tc=0;setPlay()});
+$('speed').addEventListener('change',e=>{if(audioOK)au.playbackRate=+e.target.value;else{tc=now();t0c=performance.now()}});
+$('back').addEventListener('click',()=>seek(now()-5));$('fwd').addEventListener('click',()=>seek(now()+5));
+$('loop').addEventListener('click',e=>{loop=!loop;e.currentTarget.classList.toggle('on',loop);e.currentTarget.setAttribute('aria-pressed',loop)});
+function tlSeek(e){const r=$('tl').getBoundingClientRect();seek((e.clientX-r.left)/r.width*DUR())}
+$('tl').addEventListener('pointerdown',e=>{tlSeek(e);$('tl').setPointerCapture(e.pointerId);const mvh=ev=>tlSeek(ev),up=()=>{$('tl').removeEventListener('pointermove',mvh);$('tl').removeEventListener('pointerup',up)};$('tl').addEventListener('pointermove',mvh);$('tl').addEventListener('pointerup',up)});
+$('grid').addEventListener('click',e=>{const b=e.target.closest('.sc[data-k]');if(b){seek(S(+b.dataset.k).t0+0.01);$('stageBox').scrollIntoView({behavior:'smooth',block:'start'})}});
+const svg=$('stage');
+function toStage(e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(svg.getScreenCTM().inverse());
+ const z=Math.min(1,Math.max(0,(530-q.y)/380)),x=(q.x-500)/(2*(480-z*190))+0.5;return[Math.min(1,Math.max(0,x)),z]}
+$('dancers').addEventListener('pointerdown',e=>{const g=e.target.closest('g[data-i]');if(!g)return;e.preventDefault();
+ if(playing())$('play').click();const s=S(cur);if(!s.pos)s.pos=[...Array(D.n).keys()].map(i=>form(s.f,i));
+ for(let i=0;i<D.n;i++)if(!s.pos[i])s.pos[i]=form(s.f,i);drag={i:+g.dataset.i,s};svg.setPointerCapture(e.pointerId)});
+svg.addEventListener('pointermove',e=>{if(!drag)return;const p=toStage(e);drag.s.pos[drag.i]=[Math.round(p[0]*1000)/1000,Math.round(p[1]*1000)/1000];render(tc)});
+const endDrag=()=>{if(!drag)return;drag=null;fillEditor();save();cards();$('msg').textContent='자리를 옮겼어요. 이 구간에만 적용돼요.'};
+svg.addEventListener('pointerup',endDrag);svg.addEventListener('pointercancel',endDrag);
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName)){e.preventDefault();$('play').click()}});
+function tick(){let t=now();if(loop&&playing()&&cur>=0&&t>=tEnd(cur)-0.02){t=S(cur).t0+0.01;seek(t)}
+ if(!audioOK&&clock&&t>=DUR()){clock=null;tc=0;setPlay()}
+ if(!drag)render(t);requestAnimationFrame(tick)}
+const m=load();fillClass();build();drawTL();cards();render(0);if(m)$('msg2').textContent=m;requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
